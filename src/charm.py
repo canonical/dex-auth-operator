@@ -36,6 +36,7 @@ from owasp_logger import OWASPLogger
 from serialized_data_interface import NoCompatibleVersions, NoVersionsListed, get_interface
 
 METRICS_PATH = "/metrics"
+TOO_MANY_REQUESTS_STATUS_PREFIX = "Too Many API Requests"
 METRICS_PORT = "5558"
 
 
@@ -107,6 +108,21 @@ class Operator(CharmBase):
             self.on.dex_pebble_ready,
         ]:
             self.framework.observe(event, self.main)
+
+        self.framework.observe(self.on.update_status, self._on_update_status)
+
+    def _on_update_status(self, event):
+        """Retry reconciling if a previous hook hit a transient "Too Many Requests" API error.
+
+        Otherwise the unit would stay in WaitingStatus until an unrelated event fires,
+        even though Pebble restarts the workload successfully.
+        See: https://github.com/canonical/dex-auth-operator/issues/303
+        """
+        status = self.unit.status
+        if isinstance(status, WaitingStatus) and status.message.startswith(
+            TOO_MANY_REQUESTS_STATUS_PREFIX
+        ):
+            self.main(event)
 
     @property
     def _port(self) -> int:
@@ -213,7 +229,8 @@ class Operator(CharmBase):
 
             if found_error:
                 raise ErrorWithStatus(
-                    f"Too Many API Requests from container '{self._container}': {change_error.err}"
+                    f"{TOO_MANY_REQUESTS_STATUS_PREFIX} from container '{self._container}':"
+                    f" {change_error.err}"
                     " This may be transient, but if it persists it is likely an error.",
                     WaitingStatus,
                 )
