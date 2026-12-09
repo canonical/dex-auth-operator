@@ -182,7 +182,9 @@ def get_public_url(service_name: str, namespace: str, lightkube_client: lightkub
     gateway_svc = lightkube_client.get(Service, service_name, namespace=namespace)
 
     endpoint = gateway_svc.status.loadBalancer.ingress[0].ip
-    url = f"http://{endpoint}.nip.io"
+    # Use the bare IP: Chrome auto-upgrades hostnames (e.g. nip.io) to HTTPS, which the
+    # gateway doesn't serve, leaving a blank page.
+    url = f"http://{endpoint}/"
     return url
 
 
