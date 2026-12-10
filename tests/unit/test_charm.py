@@ -161,6 +161,27 @@ def test_update_layer_too_many_requests_waiting_status(harness):
 
 
 @patch("charm.KubernetesServicePatch", lambda *_, **__: None)
+@pytest.mark.parametrize(
+    "status, expect_main_called",
+    [
+        (WaitingStatus("Too Many API Requests from container 'dex': error"), True),
+        (WaitingStatus("Waiting for leadership"), False),
+        (BlockedStatus("Too Many API Requests from container 'dex': error"), False),
+        (ActiveStatus(), False),
+    ],
+)
+def test_update_status_retries_only_after_too_many_requests(status, expect_main_called, harness):
+    """Test that update-status re-runs main() only when stuck on a "Too Many Requests" error."""
+    harness.begin()
+    harness.charm.unit.status = status
+
+    with patch.object(Operator, "main") as main:
+        harness.charm.on.update_status.emit()
+
+    assert main.called == expect_main_called
+
+
+@patch("charm.KubernetesServicePatch", lambda *_, **__: None)
 def test_update_layer_changeerror_raises(harness):
     """Test that _update_layer() reraises the ChangeError if there aren't too many API requests."""
     harness.begin()
